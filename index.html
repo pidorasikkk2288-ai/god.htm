@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Weather Pro</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --glass: rgba(255, 255, 255, 0.1);
+            --border: rgba(255, 255, 255, 0.2);
+            --text: #ffffff;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: #000;
+            color: var(--text);
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* --- ФОН --- */
+        .aurora {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            background: linear-gradient(160deg, #1a2a6c, #b21f1f, #fdbb2d);
+            background-size: 300% 300%;
+            animation: auroraAnim 20s infinite alternate;
+        }
+
+        @keyframes auroraAnim {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 100% 100%; }
+        }
+
+        /* --- ЗАГРУЗКА --- */
+        #splash {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            z-index: 2000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 0.5s ease;
+        }
+
+        .loader-spin {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* --- ГЛАВНЫЙ ЭКРАН --- */
+        #app {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            padding: env(safe-area-inset-top) 20px 40px;
+            transition: filter 0.3s ease;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
+        }
+
+        .btn-icon {
+            background: var(--glass);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .hero {
+            text-align: center;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .city { font-size: 34px; font-weight: 500; }
+        .temp { font-size: 110px; font-weight: 100; letter-spacing: -4px; margin: 10px 0; }
+        .desc { font-size: 20px; opacity: 0.6; text-transform: capitalize; }
+
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 30px;
+        }
+
+        .card {
+            background: var(--glass);
+            backdrop-filter: blur(30px);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 16px;
+        }
+
+        .card .label { font-size: 11px; font-weight: 600; opacity: 0.4; text-transform: uppercase; margin-bottom: 4px; }
+        .card .value { font-size: 20px; font-weight: 500; }
+
+        /* --- ОКНО ПОИСКА --- */
+        #search-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(25px);
+            z-index: 1000;
+            padding: 60px 20px;
+            display: none;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .search-input-wrapper {
+            display: flex;
+            gap: 10px;
+        }
+
+        input {
+            flex-grow: 1;
+            background: var(--glass);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px 15px;
+            color: #fff;
+            font-size: 16px;
+            outline: none;
+        }
+
+        .city-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+        }
+
+        .city-item {
+            background: var(--glass);
+            padding: 15px;
+            border-radius: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid transparent;
+        }
+
+        .city-item:active { border-color: #fff; }
+
+        .btn-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 30px;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="splash"><div class="loader-spin"></div></div>
+    <div class="aurora"></div>
+
+    <!-- Главный экран -->
+    <div id="app">
+        <header>
+            <div class="btn-icon" onclick="toggleSearch()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </div>
+            <div class="btn-icon" onclick="refreshWeather()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.7 1 6.3 2.7L21 8"/><path d="M21 3v5h-5"/></svg>
+            </div>
+        </header>
+
+        <div class="hero">
+            <div class="city" id="ui-city">...</div>
+            <div class="temp" id="ui-temp">--°</div>
+            <div class="desc" id="ui-desc">Загрузка</div>
+        </div>
+
+        <div class="details-grid">
+            <div class="card"><div class="label">Влажность</div><div class="value" id="ui-hum">--%</div></div>
+            <div class="card"><div class="label">Ветер</div><div class="value" id="ui-wind">-- м/с</div></div>
+            <div class="card"><div class="label">Ощущается</div><div class="value" id="ui-feel">--°</div></div>
+            <div class="card"><div class="label">Давление</div><div class="value" id="ui-press">--</div></div>
+        </div>
+    </div>
+
+    <!-- Поиск и города -->
+    <div id="search-overlay">
+        <div class="btn-close" onclick="toggleSearch()">×</div>
+        <h2 style="margin-top: 20px;">Города</h2>
+        <div class="search-input-wrapper">
+            <input type="text" id="searchInput" placeholder="Введите город...">
+            <div class="btn-icon" onclick="searchNewCity()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M5 12h14m-7-7v14"/></svg>
+            </div>
+        </div>
+        <div class="city-list" id="cityList">
+            <!-- Сюда добавятся города -->
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        const API_KEY = '768f224739525637ca14bf50ab26a3d5';
+        let currentCity = "";
+        let savedCities = JSON.parse(localStorage.getItem('weatherCities')) || [];
+
+        tg.expand();
+        tg.ready();
+
+        async function fetchWeather(city) {
+            try {
+                const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric&lang=ru`);
+                const data = await res.json();
+                if (data.cod === 200) {
+                    currentCity = data.name;
+                    updateUI(data);
+                    if (!savedCities.includes(data.name)) {
+                        savedCities.push(data.name);
+                        localStorage.setItem('weatherCities', JSON.stringify(savedCities));
+                        renderCityList();
+                    }
+                    return true;
+                }
+                return false;
+            } catch (e) { return false; }
+        }
+
+        function updateUI(data) {
+            document.getElementById('ui-city').innerText = data.name;
+            document.getElementById('ui-temp').innerText = Math.round(data.main.temp) + '°';
+            document.getElementById('ui-desc').innerText = data.weather[0].description;
+            document.getElementById('ui-hum').innerText = data.main.humidity + '%';
+            document.getElementById('ui-wind').innerText = Math.round(data.wind.speed) + ' м/с';
+            document.getElementById('ui-feel').innerText = Math.round(data.main.feels_like) + '°';
+            document.getElementById('ui-press').innerText = data.main.pressure;
+            tg.HapticFeedback.impactOccurred('medium');
+        }
+
+        function toggleSearch() {
+            const el = document.getElementById('search-overlay');
+            el.style.display = (el.style.display === 'flex') ? 'none' : 'flex';
+        }
+
+        async function searchNewCity() {
+            const input = document.getElementById('searchInput');
+            if (!input.value) return;
+            const success = await fetchWeather(input.value);
+            if (success) {
+                input.value = "";
+                toggleSearch();
+            } else {
+                tg.showAlert("Город не найден");
+            }
+        }
+
+        function renderCityList() {
+            const list = document.getElementById('cityList');
+            list.innerHTML = savedCities.map(city => `
+                <div class="city-item" onclick="selectCity('${city}')">
+                    <span>${city}</span>
+                    <span style="opacity:0.3; font-size:12px" onclick="deleteCity(event, '${city}')">Удалить</span>
+                </div>
+            `).join('');
+        }
+
+        function selectCity(city) {
+            fetchWeather(city);
+            toggleSearch();
+        }
+
+        function deleteCity(e, city) {
+            e.stopPropagation();
+            savedCities = savedCities.filter(c => c !== city);
+            localStorage.setItem('weatherCities', JSON.stringify(savedCities));
+            renderCityList();
+        }
+
+        async function init() {
+            // Если городов нет, ищем по IP
+            if (savedCities.length === 0) {
+                try {
+                    const res = await fetch('https://ipapi.co/json/');
+                    const data = await res.json();
+                    await fetchWeather(data.city || 'Москва');
+                } catch { await fetchWeather('Москва'); }
+            } else {
+                await fetchWeather(savedCities[savedCities.length - 1]);
+            }
+            renderCityList();
+            document.getElementById('splash').style.opacity = '0';
+            setTimeout(() => document.getElementById('splash').remove(), 500);
+        }
+
+        function refreshWeather() {
+            fetchWeather(currentCity);
+        }
+
+        init();
+    </script>
+</body>
+</html>
